@@ -1,0 +1,24 @@
+{
+  "name": "khuta-qadaa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "خُطى | رحلة القضاء — أداة حساب ومتابعة قضاء الصلوات الفائتة (PWA)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "serve": "cd app && python3 -m http.server 8765",
+    "e2e": "node scripts/e2e.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "vendor": "cp node_modules/adhan/lib/bundles/adhan.esm.min.js app/vendor/adhan.js"
+  },
+  "dependencies": {
+    "adhan": "^4.4.3"
+  },
+  "devDependencies": {
+    "@fontsource/amiri": "*",
+    "@fontsource/aref-ruqaa": "*",
+    "@fontsource/el-messiri": "*",
+    "@fontsource/tajawal": "*",
+    "puppeteer-core": "*"
+  }
+}
