@@ -31,9 +31,22 @@ ok((await text()).includes('مهما كانت المدة التي فاتتك'), 
 await click('[data-a="wnext"]');
 await setVal('[data-w="name"]', 'أحمد');
 await click('[data-a="wnext"]');
-await setVal('[data-w="birth"]', '1996-06-01');
+// كتابة التاريخ كما يكتبه المستخدم: اختيار اليوم والشهر ثم كتابة السنة رقمًا رقمًا
+const setDate = async (id, y, m, d) => {
+  const box = `.datef[data-df="${id}"]`;
+  await p.select(`${box} [data-part="d"]`, String(d)); await sleep(250);
+  await p.select(`${box} [data-part="m"]`, String(m)); await sleep(250);
+  await p.click(`${box} [data-part="y"]`, { clickCount: 3 });
+  for (const ch of String(y)) { await p.keyboard.type(ch); await sleep(120); }
+  await sleep(500);
+};
+await setDate('w:birth', '١٩٩٦', 6, 1);
+ok(await p.$eval('.datef[data-df="w:birth"] [data-part="y"]', el => el.value) === '1996', 'كتابة السنة رقمًا رقمًا (بأرقام عربية) لا تتلخبط');
 await shot('birth');
 ok((await text()).includes('أتممت عشر سنوات'), 'حساب العمر وتاريخ العشر سنوات');
+await setDate('w:birth', '1995', 2, 31);
+ok((await text()).includes('غير موجود في التقويم'), 'رفض تاريخ غير موجود (31 فبراير)');
+await setDate('w:birth', '1996', 6, 1);
 await click('[data-a="wnext"]');
 await click('[data-v="duration"]');
 await click('[data-a="wnext"]');
@@ -130,6 +143,13 @@ await shot('home-after');
 for (const r of ['log', 'plan', 'settings', 'sharia']) {
   await p.goto(URL + '#' + r); await sleep(400); await shot(r);
 }
+await p.goto(URL + '#settings'); await sleep(300);
+await p.select('#city', 'أبوظبي'); await sleep(400);
+s = await state(); ok(s.location.name === 'أبوظبي' && s.location.method === 'Dubai', `أبوظبي تستخدم طريقة الإمارات (${s.location.method})`);
+await p.select('#city', 'القاهرة'); await sleep(400);
+await p.goto(URL + '#home'); await sleep(300);
+const pctTxt = await p.$$eval('.stat span', els => els.map(e => e.parentElement.innerText).join(' | '));
+ok(/[٠-٩]٫[٠-٩]+٪/.test(pctTxt), 'نسبة التقدم الصغيرة تظهر بدقة: ' + pctTxt.split('|').pop().trim());
 await p.goto(URL + '#plan'); await sleep(300);
 await click('[data-a="set-plan"][data-v="3"]');
 s = await state(); ok(s.plan.k === 3, 'تغيير الخطة');

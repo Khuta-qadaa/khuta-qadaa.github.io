@@ -16,6 +16,7 @@ let nlpPending = null;     // نتيجة تفسير بانتظار التأكي�
 let reviewDate = null;     // اليوم المعروض في مراجعة الأيام
 let logLimit = 60;
 let welcomeBack = false;
+let showQdate = false;   // إظهار خانة تغيير تاريخ الأداء
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
@@ -25,7 +26,14 @@ const $dlg = document.getElementById('dlg');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = new Intl.NumberFormat('ar-EG');
 const n = x => nf.format(x);
-const pct = x => new Intl.NumberFormat('ar-EG', { style: 'percent', maximumFractionDigits: 1 }).format(x);
+// نسبة مئوية واضحة حتى مع الأرقام الصغيرة: ٠٫٠٢٪ بدل ٠٪
+function pct(x) {
+  const v = Math.max(0, x) * 100;
+  if (v === 0) return `${n(0)}٪`;
+  if (v < 0.01) return `أقل من ${new Intl.NumberFormat('ar-EG').format(0.01)}٪`;
+  const digits = v < 1 ? 2 : v < 10 ? 1 : 0;
+  return `${new Intl.NumberFormat('ar-EG', { maximumFractionDigits: digits }).format(v)}٪`;
+}
 function fmtDate(s, opts = {}) {
   if (!E.isValidDate(s)) return '—';
   const [y, m, d] = s.split('-').map(Number);
@@ -101,6 +109,64 @@ $dlg.addEventListener('click', e => {
   if (b && $dlg._on) $dlg._on(b.dataset.m, b, $dlg);
   else if (e.target === $dlg) closeModal();
 });
+
+// ═════════ خانة التاريخ (يوم / شهر / سنة) ═════════
+// بديل لخانة التاريخ الأصلية في المتصفح: أسهل في الكتابة ولا تتلخبط أثناء الكتابة.
+const MONTH_NAMES = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const dfRaw = {}; // ما كتبه المستخدم في خانات التاريخ (حتى لو لم يكتمل أو كان غير صحيح)
+function dateField(id, value, { label = 'التاريخ', name = '', disabled = false } = {}) {
+  let [y, m, d] = E.isValidDate(value) ? value.split('-').map(Number) : ['', '', ''];
+  if (!E.isValidDate(value) && dfRaw[id]) ({ y, m, d } = dfRaw[id]);
+  const dis = disabled ? 'disabled' : '';
+  return `<div class="datef" data-df="${esc(id)}" role="group" aria-label="${esc(label)}">
+    <select class="inp" data-part="d" aria-label="اليوم" ${dis}><option value="">اليوم</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${d === i + 1 ? 'selected' : ''}>${n(i + 1)}</option>`).join('')}</select>
+    <select class="inp" data-part="m" aria-label="الشهر" ${dis}><option value="">الشهر</option>${MONTH_NAMES.map((mn, i) => `<option value="${i + 1}" ${m === i + 1 ? 'selected' : ''}>${mn}</option>`).join('')}</select>
+    <input class="inp" data-part="y" aria-label="السنة" inputmode="numeric" maxlength="4" placeholder="السنة" value="${y || ''}" autocomplete="off" ${dis}>
+    <input type="hidden" id="${esc(id)}" ${name ? `name="${esc(name)}"` : ''} value="${E.isValidDate(value) ? value : ''}">
+  </div>`;
+}
+const toAscii = v => String(v).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/\D/g, '');
+function readDateField(box) {
+  const d = box.querySelector('[data-part="d"]').value, m = box.querySelector('[data-part="m"]').value;
+  const yEl = box.querySelector('[data-part="y"]');
+  const y = toAscii(yEl.value);
+  if (yEl.value !== y) yEl.value = y;
+  dfRaw[box.dataset.df] = { d: +d || '', m: +m || '', y: y ? +y : '' };
+  if (!d || !m || y.length !== 4) return '';
+  const s = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  return E.isValidDate(s) ? s : 'invalid';
+}
+function onDateField(el, ev) {
+  const box = el.closest('.datef'); if (!box) return false;
+  const id = box.dataset.df, part = el.dataset.part;
+  // أثناء كتابة السنة لا نعيد رسم الشاشة إلا عند اكتمال 4 أرقام
+  if (part === 'y' && ev.type === 'input' && toAscii(el.value).length < 4) { readDateField(box); return true; }
+  const v = readDateField(box);
+  box.querySelector('input[type=hidden]').value = v === 'invalid' ? '' : v;
+  const val = v === 'invalid' ? 'invalid' : v;
+  let rerender = false;
+  if (id.startsWith('w:')) {
+    if (!wiz) return true;
+    const k = id.slice(2);
+    const cur = k.split('.').reduce((o, x) => o?.[x], wiz.d);
+    if (cur !== val) { setPath(wiz.d, k, val); rerender = true; }
+  } else if (id === 'qdate') {
+    if (E.isValidDate(val)) { qdate = E.cmpDate(val, today()) <= 0 ? val : null; if (E.cmpDate(val, today()) > 0) toast('لا يمكن اختيار تاريخ في المستقبل.'); rerender = true; }
+  } else if (id === 'review') {
+    if (E.isValidDate(val)) {
+      if (E.cmpDate(val, today()) > 0) toast('لا يمكن اختيار يوم في المستقبل.');
+      else if (E.cmpDate(val, state.journeyStart) < 0) toast('هذا اليوم قبل بداية رحلتك، وهو داخل في التقدير الأولي.');
+      else reviewDate = val;
+      rerender = true;
+    }
+  }
+  if (rerender) {
+    render();
+    const nb = $app.querySelector(`.datef[data-df="${CSS.escape(id)}"] [data-part="${part}"]`);
+    if (nb) { nb.focus(); if (part === 'y') { try { nb.setSelectionRange(nb.value.length, nb.value.length); } catch { /* */ } } }
+  }
+  return true;
+}
 
 // ═════════ الشعار والأيقونات ═════════
 const LOGO = `<svg viewBox="0 0 100 130" aria-hidden="true"><path d="M16 124V56a34 34 0 0 1 68 0v68" fill="none" stroke="#B85C38" stroke-width="9" stroke-linecap="round"/>
@@ -249,13 +315,17 @@ function viewHome() {
   } else if (b.totalRemaining <= 0) {
     html += `<p class="msg">أتممت القضاء المقدّر بفضل الله. نسأل الله القبول. حافظ على صلواتك الحاضرة، وإن فاتتك صلاة فسجّلها لتقضيها.</p>`;
   } else {
-    html += `<p class="msg" style="margin-bottom:6px">أنجزت اليوم <b class="accent">${n(goal.done)}</b> من ${n(goal.target)} ${goal.target > 10 || goal.target === 0 ? 'صلاة' : goal.target > 2 ? 'صلوات' : 'صلاة'} قضاء.</p>
-    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${goal.target}" aria-valuenow="${goal.done}" aria-label="تقدم قضاء اليوم"><span style="width:${(goal.ratio * 100).toFixed(1)}%"></span></div>`;
+    const cnt = x => x === 1 ? 'صلاة واحدة' : x === 2 ? 'صلاتين' : arCount(x, PRAYERS_W);
+    html += goal.target > 0 && goal.done >= goal.target
+      ? `<p class="msg" style="margin-bottom:6px">أتممت هدف اليوم بفضل الله ✓ قضيت <b class="accent">${cnt(goal.done)}</b>${goal.done > goal.target ? ` والهدف ${cnt(goal.target)}` : ''}.</p>`
+      : `<p class="msg" style="margin-bottom:6px">أنجزت اليوم <b class="accent">${n(goal.done)}</b> من ${cnt(goal.target)} قضاء.</p>`;
+    html += `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${goal.target}" aria-valuenow="${goal.done}" aria-label="تقدم قضاء اليوم"><span style="width:${(goal.ratio * 100).toFixed(1)}%"></span></div>`;
   }
   if (b.totalRemaining > 0) {
     html += `<div class="row" style="margin:12px 0 8px;justify-content:space-between">
       <span class="small muted">تاريخ الأداء: <b>${esc(fmtDay(qd))}</b></span>
-      <label class="small"><span class="sr">تغيير تاريخ الأداء</span><input type="date" class="inp" style="min-height:40px;width:auto;padding:4px 10px" data-a="qdate" value="${qd}" max="${t}"></label></div>
+      <span>${qd !== t ? '<button class="linkbtn small" data-a="qdate-today">اليوم</button>' : ''}<button class="linkbtn small" data-a="qdate-toggle">${showQdate ? 'إخفاء' : 'تغيير التاريخ'}</button></span>
+      </div>${showQdate ? dateField('qdate', qd, { label: 'تاريخ الأداء' }) : ''}
     <div class="quick">${PRAYERS.map(p => `<div class="q ${b.remaining[p] <= 0 ? 'zero' : ''}">
       <span class="nm">${PRAYER_NAMES[p]}<span class="rm">${b.remaining[p] > 0 ? 'المتبقي ' + n(b.remaining[p]) : 'لا يوجد رصيد'}${done[p] ? ' · اليوم ' + n(done[p]) : ''}</span></span>
       <button class="btn xs" data-a="q" data-p="${p}" data-c="1" ${b.remaining[p] <= 0 ? 'disabled' : ''} aria-label="قضيت ${PRAYER_NAMES[p]} واحدة">+١</button>
@@ -415,7 +485,7 @@ function viewLog() {
 
   // مراجعة يوم سابق
   html += `<section class="card"><div class="card-h"><h2>مراجعة صلوات يوم</h2></div>
-    <div class="row"><label class="sr" for="rd">اختر اليوم</label><input id="rd" type="date" class="inp grow" data-a="review-date" value="${rd}" min="${state.journeyStart}" max="${t}"></div>
+    ${dateField('review', rd, { label: 'اختر اليوم' })}
     <p class="small muted" style="margin:6px 0 10px">${esc(fmtDay(rd))}. عدم التسجيل لا يعني أن الصلاة فاتتك.</p>
     <div class="prayers">${PRAYERS.map(p => prayerRow(rd, p, timesFor(rd), new Date())).join('')}</div></section>`;
 
@@ -442,7 +512,7 @@ function editEntry(id) {
     ${linked ? '<p class="small muted">هذه العملية مرتبطة بحالة صلاة حاضرة. لتغييرها، عدّل حالة الصلاة من «مراجعة صلوات يوم».</p>' : ''}
     <label class="f">الصلاة</label><select class="inp" id="ee-p" ${linked ? 'disabled' : ''}>${PRAYERS.map(p => `<option value="${p}" ${p === e.prayer ? 'selected' : ''}>${PRAYER_NAMES[p]}</option>`).join('')}</select>
     <label class="f">العدد</label><input class="inp num" id="ee-c" type="number" inputmode="numeric" min="1" max="500" value="${e.count}" ${linked ? 'disabled' : ''}>
-    <label class="f">التاريخ</label><input class="inp" id="ee-d" type="date" max="${today()}" value="${e.date}" ${linked ? 'disabled' : ''}>
+    <label class="f">التاريخ</label>${dateField('ee-d', e.date, { label: 'التاريخ', disabled: linked })}
     <p class="err" id="ee-err"></p>
     <div class="btn-row"><button class="btn" data-m="save" ${linked ? 'disabled' : ''}>حفظ</button><button class="btn ghost" data-m="cancel">إلغاء</button></div>`,
   (a, _b, d) => {
@@ -507,7 +577,7 @@ function planOption(pl, b, done, t, birth) {
   const sel = state.plan.type === pl.type && (pl.type === 'perFard' ? state.plan.k === pl.k : state.plan.n === pl.n);
   let d = '';
   if (proj && !proj.done) {
-    d = `${n(E.planDailyTotal(pl))} صلوات يوميًا · تنتهي في <b>${fmtDate(proj.finishDate)}</b> (بعد ${durText(t, proj.finishDate)})`;
+    d = `${arCount(E.planDailyTotal(pl), PRAYERS_W)} يوميًا · تنتهي في <b>${fmtDate(proj.finishDate)}</b> (بعد ${durText(t, proj.finishDate)})`;
     if (E.isValidDate(birth)) d += ` · عمرك حينها ${arCount(E.ageOn(birth, proj.finishDate), YEARS)}`;
   } else if (proj?.done) d = 'لا يوجد رصيد متبقٍ';
   return `<button class="plan" role="radio" aria-checked="${sel}" data-a="set-plan" data-type="${pl.type}" data-v="${pl.type === 'perFard' ? pl.k : pl.n}">
@@ -538,7 +608,7 @@ function viewSettings() {
   let html = header('الإعدادات') + `<h1>الإعدادات</h1>`;
   html += `<section class="card"><h2>بياناتك</h2><form data-f="profile">
     <label class="f" for="pf-name">الاسم أو الاسم المستعار (اختياري)</label><input id="pf-name" class="inp" name="name" value="${esc(state.profile.name)}" maxlength="40">
-    <label class="f" for="pf-birth">تاريخ الميلاد (اختياري)</label><input id="pf-birth" class="inp" type="date" name="birth" value="${esc(state.profile.birthDate)}" max="${today()}">
+    <label class="f">تاريخ الميلاد (اختياري)</label>${dateField('pf-birth', state.profile.birthDate, { label: 'تاريخ الميلاد', name: 'birth' })}
     <p class="hint">يُستخدم لحساب عمرك المتوقع عند الانتهاء فقط.</p>
     <button class="btn slate" style="margin-top:10px">حفظ</button></form></section>`;
 
@@ -750,15 +820,17 @@ function renderWizard() {
       break;
     case 'birth': {
       body = `<h2>تاريخ ميلادك</h2><p class="muted">يساعدنا على حساب تاريخ بداية التكليف. اكتب التاريخ الميلادي.</p>
-        <input class="inp" type="date" data-w="birth" value="${esc(d.birth)}" max="${t}" min="1900-01-01" aria-label="تاريخ الميلاد">`;
+        ${dateField('w:birth', d.birth, { label: 'تاريخ الميلاد' })}`;
       if (E.isValidDate(d.birth) && E.cmpDate(d.birth, t) <= 0) {
         body += `<div class="card soft" style="margin-top:12px"><p style="margin:0">عمرك الآن: <b>${arCount(E.ageOn(d.birth, t), YEARS)}</b></p>
           <p style="margin:0">أتممت عشر سنوات في: <b>${fmtDate(E.addYears(d.birth, 10))}</b></p>
           <p style="margin:0">أتممت خمس عشرة سنة هجرية تقريبًا في: <b>${fmtDate(E.addLunarYears(d.birth, 15))}</b></p>
           <p class="small muted" style="margin:6px 0 0">تاريخ اليوم: ${fmtDate(t)}</p></div>`;
-      } else if (d.birth) { err = 'تاريخ الميلاد غير صحيح.'; canNext = false; }
+      } else if (d.birth === 'invalid') { err = 'هذا التاريخ غير موجود في التقويم، راجع اليوم والشهر.'; canNext = false; }
+      else if (d.birth) { err = 'تاريخ الميلاد لا يمكن أن يكون بعد اليوم.'; canNext = false; }
       body += `<button class="linkbtn small" data-a="wset" data-k="birth" data-v="" style="margin-top:8px">لا أريد إدخال تاريخ الميلاد</button>`;
       nextLabel = d.birth ? 'التالي' : 'متابعة بدون تاريخ الميلاد';
+      if (E.isValidDate(d.birth) && E.cmpDate(d.birth, '1900-01-01') < 0) { err = 'راجع سنة الميلاد.'; canNext = false; }
       break;
     }
     case 'basis': {
@@ -781,11 +853,11 @@ function renderWizard() {
           ${choice('bulughMode', 'age', d.bulughMode, 'أعرف سني تقريبًا عند البلوغ', '')}
           ${choice('bulughMode', 'date', d.bulughMode, 'أعرف التاريخ', '')}</div>`;
         if (d.bulughMode === 'age') body += `<div class="row">${numIn('bulughAge', d.bulughAge, 'السن بالسنوات', 25)}</div>`;
-        if (d.bulughMode === 'date') body += `<input class="inp" type="date" data-w="bulughDate" value="${esc(d.bulughDate)}" max="${d.calcEnd}" aria-label="تاريخ البلوغ">`;
+        if (d.bulughMode === 'date') body += `${dateField('w:bulughDate', d.bulughDate, { label: 'تاريخ البلوغ' })}`;
         if (d.bulughMode === 'age' && !(E.clampInt(d.bulughAge) >= 8 && E.clampInt(d.bulughAge) <= 25)) { canNext = false; if (d.bulughAge !== '') err = 'أدخل سنًا بين 8 و25.'; }
         if (d.bulughMode === 'date' && !E.isValidDate(d.bulughDate)) canNext = false;
       } else if (d.basis === 'custom') {
-        body = `<h2>من أي تاريخ نبدأ؟</h2><input class="inp" type="date" data-w="customDate" value="${esc(d.customDate)}" max="${d.calcEnd}" aria-label="تاريخ البداية">`;
+        body = `<h2>من أي تاريخ نبدأ؟</h2>${dateField('w:customDate', d.customDate, { label: 'تاريخ البداية' })}`;
         canNext = E.isValidDate(d.customDate);
       } else if (d.basis === 'duration') {
         body = `<h2>كم المدة التي تريد حسابها؟</h2><p class="muted small">تنتهي المدة بنهاية يوم أمس.</p><div class="row">${numIn('durY', d.durY, 'سنوات', 90)}${numIn('durM', d.durM, 'أشهر', 11)}</div>`;
@@ -826,8 +898,8 @@ function renderWizard() {
         const s = wizStartDate() || '';
         body = `<h2>فترات الالتزام</h2><p class="muted small">أضف الفترات التي كنت تصلي فيها كليًا أو جزئيًا. الأيام خارج هذه الفترات تُحسب فائتة.</p>`;
         d.periods.forEach((pr, i) => {
-          body += `<div class="card soft" style="margin:8px 0;padding:12px"><div class="row"><label class="grow small">من<input class="inp" type="date" data-w="periods.${i}.from" value="${esc(pr.from)}" min="${s}" max="${d.calcEnd}"></label>
-            <label class="grow small">إلى<input class="inp" type="date" data-w="periods.${i}.to" value="${esc(pr.to)}" min="${s}" max="${d.calcEnd}"></label></div>
+          body += `<div class="card soft" style="margin:8px 0;padding:12px"><div class="row"><div class="grow small">من${dateField(`w:periods.${i}.from`, pr.from, { label: 'بداية الفترة' })}</div>
+            <div class="grow small">إلى${dateField(`w:periods.${i}.to`, pr.to, { label: 'نهاية الفترة' })}</div></div>
             <div class="row" style="margin-top:6px;justify-content:space-between">${pctSel(`periods.${i}.pct`, pr.pct)}<button class="linkbtn" data-a="wdel-period" data-i="${i}">حذف</button></div></div>`;
         });
         body += `<button class="btn ghost sm" data-a="wadd-period">+ إضافة فترة</button>`;
@@ -974,6 +1046,8 @@ document.addEventListener('click', async e => {
       return addQada(items, qdate || today());
     }
     case 'undo': return undo();
+    case 'qdate-toggle': showQdate = !showQdate; return render();
+    case 'qdate-today': qdate = null; showQdate = false; return render();
     case 'day': {
       const { d, p, s } = el.dataset;
       if (s === 'missed') {
@@ -1021,6 +1095,7 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('input', e => {
   const el = e.target;
+  if (el.closest?.('.datef')) { if (!el.closest('dialog') && !el.closest('form')) onDateField(el, e); else { const box = el.closest('.datef'); const v = readDateField(box); box.querySelector('input[type=hidden]').value = v === 'invalid' ? '' : v; } return; }
   if (wiz && el.dataset.w) {
     const k = el.dataset.w;
     let v = el.value;
@@ -1034,6 +1109,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const el = e.target; const a = el.dataset.a;
+  if (el.closest?.('.datef')) { if (!el.closest('dialog') && !el.closest('form')) onDateField(el, e); else { const box = el.closest('.datef'); const v = readDateField(box); box.querySelector('input[type=hidden]').value = v === 'invalid' ? '' : v; } return; }
   if (wiz && el.dataset.w && el.tagName === 'SELECT') { setPath(wiz.d, el.dataset.w, el.value); return render(); }
   if (a === 'import' && el.files?.[0]) { await doImport(el.files[0]); el.value = ''; return; }
   if (a === 'city') {

@@ -171,20 +171,20 @@ label.f { display: block; margin: 12px 0 6px; font-weight: 700; color: var(--khu
 .q .btn { min-width: 54px; }
 .q.zero { opacity: .6; }
 
-.big { font-family: var(--font-heading); font-size: calc(40px * var(--fs)); color: var(--khuta-slate); line-height: 1.1; }
+.big { font-family: var(--font-body); font-weight: 800; font-size: calc(40px * var(--fs)); color: var(--khuta-slate); line-height: 1.1; }
 .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .stat { background: #fffdf8; border: 1.5px solid var(--line); border-radius: 20px; padding: 12px; text-align: center; }
-.stat b { display: block; font-family: var(--font-heading); font-size: 1.6em; color: var(--khuta-slate); line-height: 1.2; }
+.stat b { display: block; font-family: var(--font-body); font-weight: 800; font-size: 1.6em; color: var(--khuta-slate); line-height: 1.2; }
 .stat span { font-size: .88em; color: var(--muted); }
 .stat.hl { background: var(--khuta-slate); border-color: var(--khuta-slate); }
 .stat.hl b, .stat.hl span { color: var(--khuta-ivory); }
 
 .counts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; text-align: center; }
 .counts div { background: #fffdf8; border: 1.5px solid var(--line); border-radius: 16px; padding: 8px 2px; }
-.counts b { display: block; font-size: 1.08em; color: var(--khuta-slate); }
+.counts b { display: block; font-weight: 800; font-size: 1.08em; color: var(--khuta-slate); }
 .counts span { font-size: .8em; color: var(--muted); }
 
-.msg { font-family: var(--font-heading); font-size: 1.15em; color: var(--khuta-slate); }
+.msg { font-family: var(--font-body); font-weight: 700; font-size: 1.15em; color: var(--khuta-slate); }
 .ayah, .hadith { font-family: var(--font-quran); font-weight: 700; font-size: 1.15em; color: var(--khuta-slate-dark); background: var(--khuta-ivory-2); padding: 10px 14px; border-radius: 16px; margin: 6px 0 2px; }
 .src { font-size: .85em; color: var(--muted); margin-bottom: 10px; }
 
@@ -202,8 +202,9 @@ label.f { display: block; margin: 12px 0 6px; font-weight: 700; color: var(--khu
 
 details.fold { border: 1.5px solid var(--line); border-radius: 20px; background: var(--card); padding: 4px 16px; margin: 14px 0; }
 details.fold > summary { cursor: pointer; font-family: var(--font-heading); font-weight: 700; color: var(--khuta-slate); padding: 12px 0; font-size: 1.05em; list-style: none; }
-details.fold > summary::after { content: '⌄'; float: left; }
-details.fold[open] > summary::after { content: '⌃'; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: ''; float: left; width: 9px; height: 9px; margin-top: 8px; border-left: 2.5px solid currentColor; border-bottom: 2.5px solid currentColor; transform: rotate(-45deg); transition: transform .2s; }
+details.fold[open] > summary::after { transform: rotate(135deg); margin-top: 12px; }
 
 .milestones { display: flex; gap: 8px; flex-wrap: wrap; }
 
@@ -249,3 +250,8 @@ dialog .dlg { padding: 20px; }
   .stats { grid-template-columns: repeat(4, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* خانة التاريخ: يوم / شهر / سنة */
+.datef { display: grid; grid-template-columns: 1fr 1.6fr 1.2fr; gap: 8px; margin: 4px 0; }
+.datef .inp { min-width: 0; padding-inline: 10px; }
+.datef [data-part="y"] { text-align: center; letter-spacing: .05em; }
