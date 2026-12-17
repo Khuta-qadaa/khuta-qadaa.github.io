@@ -24,20 +24,22 @@ const $dlg = document.getElementById('dlg');
 
 // ═════════ أدوات ═════════
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const nf = new Intl.NumberFormat('ar-EG');
+// أرقام إنجليزية (0-9) لوضوحها لكل المستخدمين، مع نصوص عربية
+const LOC = 'ar-EG-u-nu-latn';
+const nf = new Intl.NumberFormat(LOC);
 const n = x => nf.format(x);
-// نسبة مئوية واضحة حتى مع الأرقام الصغيرة: ٠٫٠٢٪ بدل ٠٪
+// نسبة مئوية واضحة حتى مع الأرقام الصغيرة: 0.02٪ بدل 0٪
 function pct(x) {
   const v = Math.max(0, x) * 100;
   if (v === 0) return `${n(0)}٪`;
-  if (v < 0.01) return `أقل من ${new Intl.NumberFormat('ar-EG').format(0.01)}٪`;
+  if (v < 0.01) return `أقل من ${new Intl.NumberFormat(LOC).format(0.01)}٪`;
   const digits = v < 1 ? 2 : v < 10 ? 1 : 0;
-  return `${new Intl.NumberFormat('ar-EG', { maximumFractionDigits: digits }).format(v)}٪`;
+  return `${new Intl.NumberFormat(LOC, { maximumFractionDigits: digits }).format(v)}٪`;
 }
 function fmtDate(s, opts = {}) {
   if (!E.isValidDate(s)) return '—';
   const [y, m, d] = s.split('-').map(Number);
-  return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC', ...opts }).format(new Date(Date.UTC(y, m - 1, d)));
+  return new Intl.DateTimeFormat(LOC, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC', ...opts }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 function fmtDay(s) {
   const t = today();
@@ -328,8 +330,8 @@ function viewHome() {
       </div>${showQdate ? dateField('qdate', qd, { label: 'تاريخ الأداء' }) : ''}
     <div class="quick">${PRAYERS.map(p => `<div class="q ${b.remaining[p] <= 0 ? 'zero' : ''}">
       <span class="nm">${PRAYER_NAMES[p]}<span class="rm">${b.remaining[p] > 0 ? 'المتبقي ' + n(b.remaining[p]) : 'لا يوجد رصيد'}${done[p] ? ' · اليوم ' + n(done[p]) : ''}</span></span>
-      <button class="btn xs" data-a="q" data-p="${p}" data-c="1" ${b.remaining[p] <= 0 ? 'disabled' : ''} aria-label="قضيت ${PRAYER_NAMES[p]} واحدة">+١</button>
-      <button class="btn xs slate" data-a="q" data-p="${p}" data-c="2" ${b.remaining[p] < 2 ? 'disabled' : ''} aria-label="قضيت ${PRAYER_NAMES[p]} مرتين">+٢</button>
+      <button class="btn xs" data-a="q" data-p="${p}" data-c="1" ${b.remaining[p] <= 0 ? 'disabled' : ''} aria-label="قضيت ${PRAYER_NAMES[p]} واحدة">+1</button>
+      <button class="btn xs slate" data-a="q" data-p="${p}" data-c="2" ${b.remaining[p] < 2 ? 'disabled' : ''} aria-label="قضيت ${PRAYER_NAMES[p]} مرتين">+2</button>
       <button class="btn xs ghost" data-a="qcustom" data-p="${p}" ${b.remaining[p] <= 0 ? 'disabled' : ''} aria-label="عدد مخصص من ${PRAYER_NAMES[p]}">عدد</button>
     </div>`).join('')}</div>
     <div class="btn-row" style="margin-top:12px">
@@ -479,9 +481,9 @@ function viewLog() {
     <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;text-align:center">
     <thead><tr><th></th>${ranges.map(r => `<th class="small">${r[0]}</th>`).join('')}</tr></thead><tbody>
     <tr><td class="small" style="text-align:right">صلوات قضاء</td>${ranges.map(r => `<td><b>${n(E.sumRange(state.log, 'qada', r[1], r[2]))}</b></td>`).join('')}</tr>
-    <tr><td class="small" style="text-align:right">فروض حاضرة صليتها</td>${ranges.map(r => `<td><b>${n(prayedCount(r[1], r[2]))}</b></td>`).join('')}</tr>
+    <tr><td class="small" style="text-align:right">فروض حاضرة سجّلت أنك صليتها</td>${ranges.map(r => `<td><b>${n(prayedCount(r[1], r[2]))}</b></td>`).join('')}</tr>
     <tr><td class="small" style="text-align:right">فوائت جديدة</td>${ranges.map(r => `<td><b>${n(E.sumRange(state.log, 'missed', r[1], r[2]))}</b></td>`).join('')}</tr>
-    </tbody></table></div></section>`;
+    </tbody></table></div><p class="hint">الفروض الحاضرة تُحسب عندما تضغط «صليت» بجوار الصلاة في «صلوات اليوم» أو في مراجعة الأيام.</p></section>`;
 
   // مراجعة يوم سابق
   html += `<section class="card"><div class="card-h"><h2>مراجعة صلوات يوم</h2></div>
@@ -797,7 +799,7 @@ function numIn(k, v, label, max = 100) {
   return `<label class="small" style="display:inline-flex;flex-direction:column;gap:4px">${label}<input class="inp num" type="number" inputmode="numeric" min="0" max="${max}" data-w="${k}" value="${esc(v)}"></label>`;
 }
 function pctSel(k, v) {
-  return `<select class="inp" data-w="${k}" style="max-width:220px">${[[0, 'لم أكن أصليها'], [25, 'نادرًا (٢٥٪)'], [50, 'أحيانًا (٥٠٪)'], [75, 'غالبًا (٧٥٪)'], [100, 'دائمًا (١٠٠٪)']].map(([x, l]) => `<option value="${x}" ${+v === x ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  return `<select class="inp" data-w="${k}" style="max-width:220px">${[[0, 'لم أكن أصليها'], [25, 'نادرًا (25٪)'], [50, 'أحيانًا (50٪)'], [75, 'غالبًا (75٪)'], [100, 'دائمًا (100٪)']].map(([x, l]) => `<option value="${x}" ${+v === x ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 }
 
 function renderWizard() {
@@ -891,7 +893,7 @@ function renderWizard() {
       } else if (d.commit === 'intermittent') {
         body = `<h2>كم كنت تصلي تقريبًا؟</h2><p class="muted small">من كل 10 صلوات، كم كنت تصلي في المتوسط؟</p>
           <input type="range" min="0" max="90" step="10" data-w="pctAll" value="${d.pctAll}" style="width:100%" aria-label="النسبة">
-          <p class="msg" style="text-align:center">${n(+d.pctAll / 10)} من كل ١٠ صلوات (${n(+d.pctAll)}٪)</p>`;
+          <p class="msg" style="text-align:center">${n(+d.pctAll / 10)} من كل 10 صلوات (${n(+d.pctAll)}٪)</p>`;
       } else if (d.commit === 'perPrayer') {
         body = `<h2>محافظتك على كل صلاة</h2>${PRAYERS.map(p => `<div class="row" style="margin:8px 0;justify-content:space-between"><span><b>${PRAYER_NAMES[p]}</b></span>${pctSel('pct.' + p, d.pct[p])}</div>`).join('')}`;
       } else if (d.commit === 'periods') {
@@ -1101,7 +1103,7 @@ document.addEventListener('input', e => {
     let v = el.value;
     if (k.startsWith('direct.')) v = E.clampInt(v);
     setPath(wiz.d, k, v);
-    if (el.type === 'range') { const p = el.parentElement.querySelector('.msg'); if (p) p.textContent = `${n(+v / 10)} من كل ١٠ صلوات (${n(+v)}٪)`; return; }
+    if (el.type === 'range') { const p = el.parentElement.querySelector('.msg'); if (p) p.textContent = `${n(+v / 10)} من كل 10 صلوات (${n(+v)}٪)`; return; }
     // تحديث بدون فقدان التركيز: نعيد الرسم عند تغيّر ما يؤثر في الشاشة
     clearTimeout(el._t);
     el._t = setTimeout(() => { const pos = el.selectionStart; const id = k; render(); const ne = $app.querySelector(`[data-w="${CSS.escape(id)}"]`); if (ne) { ne.focus(); try { if (pos != null && ne.type !== 'date' && ne.type !== 'number') ne.setSelectionRange(pos, pos); } catch { /* */ } } }, el.type === 'date' ? 0 : 450);

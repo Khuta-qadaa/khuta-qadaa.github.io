@@ -94,7 +94,7 @@ export function dateInTz(instant, tz) {
 }
 
 export function formatTime(instant, tz) {
-  return new Intl.DateTimeFormat('ar-EG', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true }).format(instant);
+  return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true }).format(instant);
 }
 
 // يحسب مواقيت يوم تقويمي (YYYY-MM-DD) في موقع معين، مع بداية ونهاية وقت كل صلاة.

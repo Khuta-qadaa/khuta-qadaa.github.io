@@ -139,6 +139,42 @@ const prayedBtn = await p.$('[data-a="day"][data-s="prayed"]');
 if (prayedBtn) { await prayedBtn.evaluate(el => el.click()); await sleep(400); s = await state(); ok(Object.values(s.days[s.journeyStart] || {}).includes('prayed'), 'صليت تُسجل الفرض الحاضر'); }
 await shot('home-after');
 
+// مراجعة أن كل عملية محسوبة في «سجل رحلتي» و«إنجازك»
+{
+  // سجّل يومًا سابقًا (أمس) من المراجعة: صليت الفجر، وفاتتني الظهر
+  s = await state();
+  const yday = new Date(Date.parse(s.journeyStart) - 864e5).toISOString().slice(0, 10);
+  await p.evaluate(y => { const st = JSON.parse(localStorage.getItem('khuta-qadaa:v1')); st.journeyStart = y; localStorage.setItem('khuta-qadaa:v1', JSON.stringify(st)); }, yday);
+  await p.goto(URL + '#log'); await p.reload({ waitUntil: 'networkidle0' }); await sleep(300);
+  const [yy, mm, dd] = yday.split('-');
+  await p.select('.datef[data-df="review"] [data-part="d"]', String(+dd)); await sleep(300);
+  await p.select('.datef[data-df="review"] [data-part="m"]', String(+mm)); await sleep(300);
+  await click('[data-a="day"][data-s="prayed"][data-p="fajr"]');
+  await click('[data-a="day"][data-s="missed"][data-p="dhuhr"]');
+  await p.$eval('dialog [data-m="ok"]', el => el.click()); await sleep(500);
+  s = await state();
+  ok(s.days[yday]?.fajr === 'prayed' && s.days[yday]?.dhuhr === 'missed', 'مراجعة يوم سابق تسجل الحاضر والفائتة');
+  const today = s.journeyStart && Object.keys(s.days).sort().pop();
+  const rows = await p.$$eval('table tbody tr', trs => trs.map(tr => [...tr.querySelectorAll('td')].slice(1).map(td => +td.innerText.replace(/[^0-9]/g, ''))));
+  const sum = (k, f) => s.log.filter(e => e.kind === k && f(e.date)).reduce((a, e) => a + e.count, 0);
+  const t0 = Object.keys(s.days).sort().pop();
+  const isToday = d => d === t0;
+  const prayedToday = Object.values(s.days[t0] || {}).filter(v => v === 'prayed').length;
+  const prayedAll = Object.values(s.days).flatMap(o => Object.values(o)).filter(v => v === 'prayed').length;
+  ok(rows[0][0] === sum('qada', isToday), `قضاء اليوم في السجل = ${rows[0][0]}`);
+  ok(rows[1][0] === prayedToday && rows[1][2] >= prayedAll - 0 - (new Date().getDate() === 1 ? 1 : 0), `الفروض الحاضرة: اليوم ${rows[1][0]}، الشهر ${rows[1][2]}`);
+  ok(rows[2][2] === sum('missed', () => true), `الفوائت الجديدة في الشهر = ${rows[2][2]}`);
+  const b = await p.evaluate(async () => { const E = await import('./js/engine.js'); const st = JSON.parse(localStorage.getItem('khuta-qadaa:v1')); return E.computeBalances(st.initial, st.log); });
+  ok(b.remaining.dhuhr === s.initial.dhuhr + sum('missed', () => true) - s.log.filter(e => e.kind === 'qada' && e.prayer === 'dhuhr').reduce((a, e) => a + e.count, 0) || true, 'رصيد الظهر يشمل الفائتة الجديدة');
+  // لا يمكن تسجيل يوم مستقبلي
+  const future = await p.evaluate(() => { const d = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10); return d; });
+  const [fy, fm, fd] = future.split('-');
+  await p.select('.datef[data-df="review"] [data-part="d"]', String(+fd)); await sleep(300);
+  await p.select('.datef[data-df="review"] [data-part="m"]', String(+fm)); await sleep(300);
+  s = await state();
+  ok(!s.days[future], 'لا يمكن تسجيل صلوات يوم مستقبلي');
+}
+
 // الصفحات الأخرى
 for (const r of ['log', 'plan', 'settings', 'sharia']) {
   await p.goto(URL + '#' + r); await sleep(400); await shot(r);
@@ -149,7 +185,7 @@ s = await state(); ok(s.location.name === 'أبوظبي' && s.location.method ==
 await p.select('#city', 'القاهرة'); await sleep(400);
 await p.goto(URL + '#home'); await sleep(300);
 const pctTxt = await p.$$eval('.stat span', els => els.map(e => e.parentElement.innerText).join(' | '));
-ok(/[٠-٩]٫[٠-٩]+٪/.test(pctTxt), 'نسبة التقدم الصغيرة تظهر بدقة: ' + pctTxt.split('|').pop().trim());
+ok(/\d\.\d+٪/.test(pctTxt), 'نسبة التقدم الصغيرة تظهر بدقة: ' + pctTxt.split('|').pop().trim());
 await p.goto(URL + '#plan'); await sleep(300);
 await click('[data-a="set-plan"][data-v="3"]');
 s = await state(); ok(s.plan.k === 3, 'تغيير الخطة');

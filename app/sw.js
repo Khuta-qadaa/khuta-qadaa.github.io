@@ -1,6 +1,6 @@
 // خُطى | رحلة القضاء — Service Worker: يتيح العمل دون إنترنت بعد أول تحميل.
 // عند أي تحديث للأداة: غيّر رقم VERSION ليحصل المستخدمون على النسخة الجديدة.
-const VERSION = 'khuta-qadaa-v1.1.0';
+const VERSION = 'khuta-qadaa-v1.1.1';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/engine.js', './js/nlp.js', './js/store.js', './js/times.js', './js/content.js',
